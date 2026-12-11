@@ -9,7 +9,7 @@ CHROME = next((shutil.which(x) for x in ("chromium", "google-chrome", "chromium-
 assert CHROME
 with sync_playwright() as playwright:
     browser = playwright.chromium.launch(executable_path=CHROME, headless=True, args=["--no-sandbox"])
-    for width in (390, 1366):
+    for width in (320, 390, 768, 1024, 1366):
         tab = browser.new_page(viewport={"width": width, "height": 860})
         tab.goto(URL, wait_until="domcontentloaded")
         tab.wait_for_function("typeof moduleTable==='function'")
@@ -32,6 +32,21 @@ with sync_playwright() as playwright:
             return {ok:true}};
           refresh=async()=>{};
         }""")
+        controls = tab.locator('.movements-table td[data-label="Ações"] .mini-btn')
+        assert controls.count() == 2
+        tab.locator(".movements-table").evaluate("(table) => { table.scrollLeft = table.scrollWidth; }")
+        controls.first.scroll_into_view_if_needed()
+        for button in controls.all():
+            assert button.evaluate("""button => {
+              const r = button.getBoundingClientRect();
+              const cell = button.closest('td').getBoundingClientRect();
+              const frame = button.closest('.table-wrap').getBoundingClientRect();
+              const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+              return r.width > 0 && r.left >= Math.max(0, cell.left, frame.left) - 1 &&
+                     r.right <= Math.min(innerWidth, cell.right, frame.right) + 1 &&
+                     r.top >= cell.top - 1 && r.bottom <= cell.bottom + 1 &&
+                     (hit === button || button.contains(hit));
+            }"""), f"Ação cortada em {width}px: {button.inner_text()}"
         tab.get_by_role("button", name="Editar pagamento confirmado").click()
         dialog = tab.locator("#editor-dialog")
         dialog.wait_for(state="visible")

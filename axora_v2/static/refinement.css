@@ -460,6 +460,27 @@ button,input,textarea,select{letter-spacing:normal}
   font-weight:650;
   white-space:nowrap;
 }
+/* Registros: não prenda o selo e os dois botões na mesma linha.
+   A célula já limita o texto das demais colunas e não deve cortar os controles. */
+#workspace .movements-table td[data-label="Ações"] .table-actions{
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:stretch;
+}
+#workspace .movements-table .table-actions > .status-badge{
+  grid-column:1/-1;
+  justify-self:start;
+  white-space:normal;
+}
+#workspace .movements-table .table-actions > .mini-btn{
+  min-width:0;
+  max-width:100%;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+@media(min-width:851px){
+  #workspace .movements-table td[data-label="Ações"]{min-width:226px}
+}
 .mini-btn:hover{color:#088C92;border-color:#BDE2DD;background:#F0FAF8}
 .mini-btn.danger{color:#BA5366;border-color:#F2DDE2;background:#FFFDFE}
 .mini-btn.danger:hover{background:#FFF1F3}
