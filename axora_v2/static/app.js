@@ -387,8 +387,15 @@ function chartDonut(cats){
   let offset=0;const arcs=cats.map((c,i)=>{const share=num(c.value)/total*100;const svg='<circle cx="90" cy="90" r="70" fill="none" stroke="'+colors[i%colors.length]+'" stroke-width="25" stroke-dasharray="'+share+' '+(100-share)+'" stroke-dashoffset="'+(-offset)+'" pathLength="100" transform="rotate(-90 90 90)"><title>'+esc(c.name)+': '+esc(money(c.value))+'</title></circle>';offset+=share;return svg}).join("");
   return '<div class="donut-container"><svg class="donut-svg" viewBox="0 0 180 180" role="img" aria-label="Distribuição das despesas">'+arcs+'<circle cx="90" cy="90" r="48" fill="#fff"/><text x="90" y="84" text-anchor="middle" fill="#8798a8" font-size="10">DESPESAS</text><text x="90" y="106" text-anchor="middle" font-size="12" font-weight="750" fill="#223853">'+esc(money(total))+'</text></svg><div class="donut-legend">'+cats.map((c,i)=>'<div class="donut-legend-line"><span><i style="background:'+colors[i%colors.length]+'"></i>'+esc(c.name)+'</span><b>'+money(c.value)+'</b></div>').join("")+'</div></div>';
 }
+const movementVisibilityLabels=Object.freeze({privado:"Oculta",casal:"Casal",familia:"Geral",selecionados:"Selecionados"});
+function movementVisibilityKey(value){
+  return Object.prototype.hasOwnProperty.call(movementVisibilityLabels,value)?value:"privado";
+}
 function displayTableCell(cell,heading){
   const label=String(cell??"");
+  if(heading==="Visibilidade"){
+    return '<span class="status-badge movement-visibility" data-visibility-label="'+esc(label)+'">'+esc(label)+'</span>';
+  }
   if(["Tipo","Status","Situação","Natureza","Simular"].includes(heading)){
     const negative=/^(saída|não pago|não renegociado|não)$/i.test(label.trim());
     return '<span class="status-badge'+(negative?' red':'')+'">'+esc(label)+'</span>';
@@ -396,9 +403,10 @@ function displayTableCell(cell,heading){
   return esc(label);
 }
 function tableActionCell(action,kind){
-  const linked=typeof action==="object"&&action.locked;
+  const record=typeof action==="object"?action:null;
+  const linked=record?.locked;
   const badge=linked?'<span class="status-badge" title="Registro originado de provisão quitada">Vinculado à provisão</span>':"";
-  const id=linked?action.id:action;
+  const id=record?.id??action;
   const edit=!linked||me?.confirmed_record_edit
     ?'<button type="button" class="mini-btn" data-action="edit" data-kind="'+esc(kind)+'" data-id="'+esc(id)+'" aria-label="'+(linked?"Editar pagamento confirmado":"Editar registro")+'">'+interfaceIcon("edit")+'<span>Editar</span></button>':"";
   const remove=!linked
@@ -406,9 +414,11 @@ function tableActionCell(action,kind){
     :me?.family_enabled&&me?.family_role==="principal"
       ?'<button type="button" class="mini-btn danger" data-family-action="undo-provision-payment" data-occurrence-id="'+esc(action.occurrence_id)+'" data-provision-description="'+esc(action.description||"Provisão")+'" aria-label="Desfazer pagamento e reabrir provisão">'+interfaceIcon("reset")+'<span>Desfazer pagamento</span></button>':"";
   if(kind!=="movements")return '<div class="table-actions">'+badge+edit+remove+'</div>';
-  if(!edit&&!remove)return badge;
+  const visibility=me?.family_enabled&&me.family_role==="principal"
+    ?'<button type="button" class="mini-btn" data-family-action="set-visibility" data-resource="registro" data-id="'+esc(id)+'" data-label="'+esc(record?.visibility||"privado")+'">'+interfaceIcon("shield")+'<span>Alterar visibilidade</span></button>':"";
+  if(!edit&&!remove&&!visibility)return badge;
   return '<details class="movement-action-menu axora-action-menu"><summary aria-label="Ações do registro" aria-expanded="false" title="Ações do registro">'+interfaceIcon("more-vertical")+'</summary>'+
-    '<div class="movement-action-menu-panel axora-action-menu-panel">'+badge+edit+remove+'</div></details>';
+    '<div class="movement-action-menu-panel axora-action-menu-panel">'+badge+edit+visibility+remove+'</div></details>';
 }
 function table(headings,rows,actions=false,kind=""){
   if(!rows.length)return '<div class="empty-state"><b>Nenhum registro encontrado</b>Cadastre dados ou ajuste os filtros para continuar.</div>';
@@ -416,6 +426,7 @@ function table(headings,rows,actions=false,kind=""){
     rows.map((cols,i)=>'<tr>'+cols.map((cell,j)=>'<td data-label="'+esc(headings[j])+'" title="'+esc(cell)+'">'+displayTableCell(cell,headings[j])+'</td>').join("")+(actions?'<td data-label="Ações">'+tableActionCell(actions[i],kind)+'</td>':'')+'</tr>').join("")+'</tbody></table></div>';
 }
 function formatCell(row,key,type){
+  if(type==="visibility")return movementVisibilityLabels[movementVisibilityKey(row[key])];
   if(type==="cost-split")return row.has_cost_split===true || Number(row.allocation_value)>0 ? "Sim" : "Não";
   const v=row[key];if(type==="money")return money(v);if(type==="date")return dateBR(v);if(type==="bool")return v?"Sim":"Não";if(type==="source")return v?"Provisão":"Manual";return String(v??"—");
 }
@@ -427,11 +438,11 @@ function filteredRows(kind){
   if(f.status)rows=rows.filter(r=>r.status===f.status);
   if(f.category)rows=rows.filter(r=>r.category===f.category);
   if(kind==="movements"&&me?.family_enabled&&me.family_role==="principal"&&f.visibility)
-    rows=rows.filter(r=>(r.visibility_label||"privado")===f.visibility);
+    rows=rows.filter(r=>movementVisibilityKey(r.visibility_label)===f.visibility);
   return rows;
 }
 function uniq(kind,field){return [...new Set(snapshot[kind].map(r=>r[field]).filter(Boolean))].sort()}
-function optionFilter(key,label,choices){return '<select data-filter="'+key+'" aria-label="'+esc(label)+'"><option value="">'+esc(label)+'</option>'+choices.map(v=>'<option value="'+esc(v)+'" '+(filters[key]===v?"selected":"")+'>'+esc(v)+'</option>').join("")+'</select>'}
+function optionFilter(key,label,choices,display=v=>v){return '<select data-filter="'+key+'" aria-label="'+esc(label)+'"><option value="">'+esc(label)+'</option>'+choices.map(v=>'<option value="'+esc(v)+'" '+(filters[key]===v?"selected":"")+'>'+esc(display(v))+'</option>').join("")+'</select>'}
 function moduleStats(kind,rows){
   let values;
   if(kind==="movements"){let a=rows.filter(x=>x.classification==="ENTRADA").reduce((s,x)=>s+num(x.value),0),b=rows.filter(x=>x.classification!=="ENTRADA").reduce((s,x)=>s+num(x.value),0);values=[["Entradas",a],["Saídas",b],["Resultado",a-b]]}
@@ -447,19 +458,21 @@ function modulePage(kind){
     (kind==="forecasts"?optionFilter("classification","Todos os tipos",["Entrada","Saída"])+optionFilter("status","Todos os status",["Não pago","Pago"]):"")+
     (kind==="movements"?optionFilter("category","Todas categorias",uniq(kind,"category")):"")+
     (kind==="movements"&&me?.family_enabled&&me.family_role==="principal"?
-      optionFilter("visibility","Todos os acessos",["privado","casal","familia","selecionados"]):"");
+      optionFilter("visibility","Todos os acessos",Object.keys(movementVisibilityLabels),key=>movementVisibilityLabels[key]):"");
   const legacyWarning=kind==="forecasts"?'<div class="notice warning"><b>Base antiga:</b> essas previsões ainda não estão ligadas aos pagamentos automáticos. Para novos compromissos, utilize a aba Provisões.</div>':"";
   return legacyWarning+'<div id="module-stats">'+moduleStats(kind,rows)+'</div><section class="panel table-panel"><div class="table-tools"><div class="filters">'+filtersHtml+'</div><button class="btn ghost small btn-clear" data-action="clear-filters">'+interfaceIcon("reset")+'<span>Limpar filtros</span></button></div><div id="table-body">'+moduleTable(kind,rows)+'</div></section>';
 }
 function moduleTable(kind,rows){
-  const cols=columns[kind],visible=rows.slice(0,150);
+  const visible=rows.slice(0,150),cols=kind==="movements"
+    ?[...columns[kind],["visibility_label","Visibilidade","visibility"]]:columns[kind];
   const rendered=visible.map(row=>cols.map(([key,label,type])=>formatCell(row,key,type)));
   const allowedActions=me?.family_enabled&&me.family_role!=="principal"?false:
-    visible.map(x=>kind==="movements"&&x.provision_occurrence_id?{id:x.id,locked:true,occurrence_id:x.provision_occurrence_id,description:x.description}:x.id);
+    visible.map(row=>kind==="movements"?{
+      id:row.id,locked:Boolean(row.provision_occurrence_id),occurrence_id:row.provision_occurrence_id,
+      description:row.description,visibility:movementVisibilityKey(row.visibility_label)
+    }:row.id);
   const output=table(cols.map(x=>x[1]),rendered,allowedActions,kind);
-  const visibility=kind==="movements"&&me?.family_enabled&&me.family_role==="principal"?
-    '<div class="family-labels-list">'+visible.map(row=>'<button class="btn ghost small" type="button" data-family-action="set-visibility" data-resource="registro" data-id="'+Number(row.id)+'" data-label="'+esc(row.visibility_label||"privado")+'">'+esc(row.description)+' · '+esc(row.visibility_label||"privado")+'</button>').join("")+'</div>':"";
-  return output+visibility+'<div class="table-count">'+rows.length+' registro(s) encontrados'+(rows.length>150?" · exibindo os 150 primeiros; refine sua pesquisa":"")+'</div>';
+  return output+'<div class="table-count">'+rows.length+' registro(s) encontrados'+(rows.length>150?" · exibindo os 150 primeiros; refine sua pesquisa":"")+'</div>';
 }
 function updateFiltered(){if(!meta[page])return;let rows=filteredRows(page);$("#module-stats").innerHTML=moduleStats(page,rows);$("#table-body").innerHTML=moduleTable(page,rows)}
 function defaultValue(kind,key){if(key==="competence")return comp();if(key==="due_date"||key==="movement_date")return today();if(key==="classification")return "SAÍDA";if(key==="type")return "Saída";if(key==="status")return kind==="forecasts"?"Não pago":"NÃO RENEGOCIADO";if(key==="fixed_variable")return "FIXO";if(key==="category"&&kind==="movements")return "CONTAS FIXAS";return ""}

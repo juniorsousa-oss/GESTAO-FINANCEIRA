@@ -21,7 +21,7 @@ with sync_playwright() as playwright:
           page='movements';
           snapshot={movements:[{id:901,provision_occurrence_id:409,movement_date:'2026-11-20',
             description:'Exemplo',value:91.05,classification:'SAÍDA',category:'Educação',
-            competence:'11/2026',fixed_variable:'FIXO',allocation_value:0}]};
+            competence:'11/2026',fixed_variable:'FIXO',allocation_value:0,visibility_label:'casal'}]};
           document.querySelector('#page-content').innerHTML=moduleTable('movements',snapshot.movements);
           window.__saved=[];
           api=async(path,opts)=>{
@@ -35,7 +35,10 @@ with sync_playwright() as playwright:
         menu = tab.locator(".movement-action-menu")
         trigger = menu.locator("summary")
         controls = menu.locator(".mini-btn")
-        assert controls.count() == 2 and not controls.first.is_visible()
+        scope = tab.locator('.movements-table td[data-label="Visibilidade"]')
+        assert scope.inner_text() == "Casal"
+        assert controls.count() == 3 and not controls.first.is_visible()
+        assert menu.locator('[data-family-action="set-visibility"]').get_attribute("data-label") == "casal"
         trigger.focus()
         trigger.press("Enter")
         assert trigger.get_attribute("aria-expanded") == "true"
@@ -87,5 +90,7 @@ with sync_playwright() as playwright:
           document.querySelector('#page-content').innerHTML=moduleTable('movements',snapshot.movements);
         }""")
         assert tab.get_by_role("button", name="Editar pagamento confirmado").count() == 0
+        assert tab.locator('[data-family-action="set-visibility"]').count() == 0
+        assert scope.inner_text() == "Casal"
         print(f"Edição de quitação no Chromium {width}px: OK")
         tab.close()
