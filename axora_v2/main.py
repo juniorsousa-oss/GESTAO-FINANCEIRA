@@ -242,6 +242,8 @@ def snapshot(user=Depends(auth)):
         provision_totals = db.call("POST", "rpc/axora_provision_overview",
                                    data={"p_workspace_id": workspace})
         settings = db.get_settings(workspace)
+    if ctx:
+        rows["movements"] = family_service.with_cost_split_flags(ctx, rows["movements"])
     rows["forecasts"] = []
     summary = metrics.compute(rows["movements"], [], rows["accounts"], rows["debts"],
                               settings, provision_overview=provision_totals)

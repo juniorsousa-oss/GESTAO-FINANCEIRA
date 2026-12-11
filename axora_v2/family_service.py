@@ -285,3 +285,22 @@ def tagged_records(user, kind, rows):
             output.append({**row, "visibility_label": tag["label"] if tag else "privado"}
                           if ctx["role"] == "principal" else row)
     return output
+
+
+def with_cost_split_flags(ctx, rows):
+    """Informe só se o custo foi dividido; não exponha participantes nem valores."""
+    if not rows or not ctx:
+        return rows
+    ids = sorted({int(row["id"]) for row in rows})
+    counts = {}
+    for start in range(0, len(ids), 150):
+        batch = ids[start:start + 150]
+        allowed = set(batch)
+        for row in all_rows("finance_family_cost_allocations", ctx["workspace_id"],
+                            fields="id,movement_id", order="id.asc",
+                            filters={"movement_id": "in.(" + ",".join(map(str, batch)) + ")",
+                                     "amount": "gt.0"}):
+            movement_id = int(row["movement_id"])
+            if movement_id in allowed:
+                counts[movement_id] = counts.get(movement_id, 0) + 1
+    return [{**row, "has_cost_split": counts.get(int(row["id"]), 0) > 1} for row in rows]
