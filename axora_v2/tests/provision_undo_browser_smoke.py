@@ -58,8 +58,9 @@ with sync_playwright() as playwright:
             showToast=value=>{window.__toast=value};
         }""")
         button = tab.locator('[data-family-action="undo-provision-payment"]')
-        assert button.count() == 1 and button.is_visible()
+        assert button.count() == 1 and not button.is_visible()
         modal = tab.locator("#family-reversal-dialog")
+        tab.locator(".movement-action-menu summary").click()
         button.click()
         modal.wait_for(state="visible")
         assert tab.locator("#family-reversal-description").inner_text() == "Fotos Formatura"
@@ -76,6 +77,7 @@ with sync_playwright() as playwright:
         assert not modal.is_visible()
         assert not any(c["path"].endswith("/undo")
                        for c in tab.evaluate("window.__undoCalls"))
+        tab.locator(".movement-action-menu summary").click()
         button.click()
         modal.wait_for(state="visible")
         tab.locator("#family-reversal-reference").fill("abc")
@@ -100,6 +102,7 @@ with sync_playwright() as playwright:
             needs_reference:false,bank_linked:false};
           window.__undoCalls=[];
         }""")
+        tab.locator(".movement-action-menu summary").click()
         button.click()
         modal.wait_for(state="visible")
         assert tab.locator("#family-reversal-reference-row").is_hidden()

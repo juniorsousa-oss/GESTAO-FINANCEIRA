@@ -32,21 +32,25 @@ with sync_playwright() as playwright:
             return {ok:true}};
           refresh=async()=>{};
         }""")
-        controls = tab.locator('.movements-table td[data-label="Ações"] .mini-btn')
-        assert controls.count() == 2
-        tab.locator(".movements-table").evaluate("(table) => { table.scrollLeft = table.scrollWidth; }")
-        controls.first.scroll_into_view_if_needed()
+        menu = tab.locator(".movement-action-menu")
+        trigger = menu.locator("summary")
+        controls = menu.locator(".mini-btn")
+        assert controls.count() == 2 and not controls.first.is_visible()
+        trigger.focus()
+        trigger.press("Enter")
+        assert trigger.get_attribute("aria-expanded") == "true"
         for button in controls.all():
             assert button.evaluate("""button => {
               const r = button.getBoundingClientRect();
-              const cell = button.closest('td').getBoundingClientRect();
-              const frame = button.closest('.table-wrap').getBoundingClientRect();
               const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
-              return r.width > 0 && r.left >= Math.max(0, cell.left, frame.left) - 1 &&
-                     r.right <= Math.min(innerWidth, cell.right, frame.right) + 1 &&
-                     r.top >= cell.top - 1 && r.bottom <= cell.bottom + 1 &&
+              return r.width > 0 && r.left >= 0 && r.right <= innerWidth &&
+                     r.top >= 0 && r.bottom <= innerHeight &&
                      (hit === button || button.contains(hit));
             }"""), f"Ação cortada em {width}px: {button.inner_text()}"
+        tab.keyboard.press("Escape")
+        assert trigger.get_attribute("aria-expanded") == "false"
+        assert trigger.evaluate("element => document.activeElement === element")
+        trigger.click()
         tab.get_by_role("button", name="Editar pagamento confirmado").click()
         dialog = tab.locator("#editor-dialog")
         dialog.wait_for(state="visible")
@@ -61,6 +65,7 @@ with sync_playwright() as playwright:
                      "movement_date": "2026-11-20", "occurrence_id": 409,
                      "expected": {"description": "Exemplo", "category": "Educação", "value": 91.05,
                                   "movement_date": "2026-11-20"}}}]
+        trigger.click()
         tab.get_by_role("button", name="Editar pagamento confirmado").click()
         dialog.locator("#confirmed-payment-details summary").click()
         dialog.locator('[name="confirmed_change_allocation"]').wait_for(state="visible")

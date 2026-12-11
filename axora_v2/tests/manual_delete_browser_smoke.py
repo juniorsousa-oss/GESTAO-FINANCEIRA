@@ -57,8 +57,9 @@ with sync_playwright() as playwright:
           showToast=text=>{window.__toast=text};
         }""")
         delete_button=page.locator('[data-action="delete"][data-kind="movements"]')
-        assert delete_button.count()==1 and delete_button.is_visible()
+        assert delete_button.count()==1 and not delete_button.is_visible()
         modal=page.locator("#family-manual-delete-dialog")
+        page.locator(".movement-action-menu summary").click()
         delete_button.click()
         modal.wait_for(state="visible")
         assert page.locator("#family-manual-delete-description").inner_text()=="Bolsa Família"
@@ -76,6 +77,7 @@ with sync_playwright() as playwright:
         modal.wait_for(state="hidden")
         assert not any(c["opts"].get("method")=="DELETE"
                 for c in page.evaluate("window.__calls"))
+        page.locator(".movement-action-menu summary").click()
         delete_button.click()
         modal.wait_for(state="visible")
         modal.locator('button[type="submit"]').click()
@@ -94,6 +96,7 @@ with sync_playwright() as playwright:
             credited_reversed:0,debited_restored:0,
             has_wallet_effect:false};
         }""")
+        page.locator(".movement-action-menu summary").click()
         delete_button.click()
         modal.wait_for(state="visible")
         assert "Nenhum saldo" in page.locator("#family-manual-delete-wallet").inner_text()

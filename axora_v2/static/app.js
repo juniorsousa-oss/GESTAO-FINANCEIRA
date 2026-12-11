@@ -27,6 +27,7 @@ const interfaceIconPaths={
   reset:'<path d="M3 11a9 9 0 1 1 3.2 6.9"/><path d="M3 4v7h7"/>',
   shield:'<path d="m12 22 8-4V6l-8-4-8 4v12l8 4Z"/><path d="m8.5 12 2.2 2.2 4.7-4.7"/>',
   check:'<path d="m5 12 4 4L19 6"/>',
+  'more-vertical':'<path d="M12 5h.01M12 12h.01M12 19h.01" stroke-width="3" stroke-linecap="round"/>',
   'chevron-down':'<path d="m6 9 6 6 6-6"/>'
 };
 function interfaceIcon(name){
@@ -394,11 +395,25 @@ function displayTableCell(cell,heading){
   }
   return esc(label);
 }
+function tableActionCell(action,kind){
+  const linked=typeof action==="object"&&action.locked;
+  const badge=linked?'<span class="status-badge" title="Registro originado de provisão quitada">Vinculado à provisão</span>':"";
+  const id=linked?action.id:action;
+  const edit=!linked||me?.confirmed_record_edit
+    ?'<button type="button" class="mini-btn" data-action="edit" data-kind="'+esc(kind)+'" data-id="'+esc(id)+'" aria-label="'+(linked?"Editar pagamento confirmado":"Editar registro")+'">'+interfaceIcon("edit")+'<span>Editar</span></button>':"";
+  const remove=!linked
+    ?'<button type="button" class="mini-btn danger" data-action="delete" data-kind="'+esc(kind)+'" data-id="'+esc(id)+'" aria-label="Excluir registro">'+interfaceIcon("trash")+'<span>Excluir</span></button>'
+    :me?.family_enabled&&me?.family_role==="principal"
+      ?'<button type="button" class="mini-btn danger" data-family-action="undo-provision-payment" data-occurrence-id="'+esc(action.occurrence_id)+'" data-provision-description="'+esc(action.description||"Provisão")+'" aria-label="Desfazer pagamento e reabrir provisão">'+interfaceIcon("reset")+'<span>Desfazer pagamento</span></button>':"";
+  if(kind!=="movements")return '<div class="table-actions">'+badge+edit+remove+'</div>';
+  if(!edit&&!remove)return badge;
+  return '<details class="movement-action-menu axora-action-menu"><summary aria-label="Ações do registro" aria-expanded="false" title="Ações do registro">'+interfaceIcon("more-vertical")+'</summary>'+
+    '<div class="movement-action-menu-panel axora-action-menu-panel">'+badge+edit+remove+'</div></details>';
+}
 function table(headings,rows,actions=false,kind=""){
   if(!rows.length)return '<div class="empty-state"><b>Nenhum registro encontrado</b>Cadastre dados ou ajuste os filtros para continuar.</div>';
   return '<div class="table-wrap'+(kind==="movements"?" movements-table":"")+'"><table class="data-table"><thead><tr>'+headings.map(h=>'<th scope="col">'+esc(h)+'</th>').join("")+(actions?'<th scope="col">Ações</th>':'')+'</tr></thead><tbody>'+
-    rows.map((cols,i)=>'<tr>'+cols.map((cell,j)=>'<td data-label="'+esc(headings[j])+'" title="'+esc(cell)+'">'+displayTableCell(cell,headings[j])+'</td>').join("")+(actions?'<td data-label="Ações">'+(typeof actions[i]==="object"&&actions[i].locked?'<div class="table-actions"><span class="status-badge" title="Registro originado de provisão quitada">Vinculado à provisão</span>'+(
-      me?.confirmed_record_edit?'<button type="button" class="mini-btn" data-action="edit" data-kind="movements" data-id="'+esc(actions[i].id)+'" aria-label="Editar pagamento confirmado">'+interfaceIcon("edit")+'<span>Editar</span></button>':'')+(me?.family_enabled&&me?.family_role==="principal"?'<button type="button" class="mini-btn danger" data-family-action="undo-provision-payment" data-occurrence-id="'+esc(actions[i].occurrence_id)+'" data-provision-description="'+esc(actions[i].description||"Provisão")+'" aria-label="Desfazer pagamento e reabrir provisão">Desfazer pagamento</button>':'')+'</div>':'<div class="table-actions"><button class="mini-btn" data-action="edit" data-kind="'+kind+'" data-id="'+esc(actions[i])+'" aria-label="Editar registro">'+interfaceIcon("edit")+'<span>Editar</span></button><button class="mini-btn danger" data-action="delete" data-kind="'+kind+'" data-id="'+esc(actions[i])+'" aria-label="Excluir registro">'+interfaceIcon("trash")+'<span>Excluir</span></button></div>')+'</td>':'')+'</tr>').join("")+'</tbody></table></div>';
+    rows.map((cols,i)=>'<tr>'+cols.map((cell,j)=>'<td data-label="'+esc(headings[j])+'" title="'+esc(cell)+'">'+displayTableCell(cell,headings[j])+'</td>').join("")+(actions?'<td data-label="Ações">'+tableActionCell(actions[i],kind)+'</td>':'')+'</tr>').join("")+'</tbody></table></div>';
 }
 function formatCell(row,key,type){
   if(type==="cost-split")return row.has_cost_split===true || Number(row.allocation_value)>0 ? "Sim" : "Não";
