@@ -59,7 +59,7 @@ const meta = {
   ]
 };
 const columns = {
-  movements:[["movement_date","Data","date"],["description","Descrição"],["value","Valor","money"],["classification","Tipo","status"],["category","Categoria"],["competence","Competência"],["fixed_variable","Natureza"],["allocation_value","Rateio","money"],["provision_occurrence_id","Origem","source"]],
+  movements:[["movement_date","Data","date"],["description","Descrição"],["value","Valor","money"],["classification","Tipo","status"],["category","Categoria"],["competence","Competência"],["fixed_variable","Natureza"],["allocation_value","Rateio","cost-split"],["provision_occurrence_id","Origem","source"]],
   forecasts:[["due_date","Vencimento","date"],["description","Descrição"],["final_value","Valor final","money"],["type","Tipo","status"],["status","Status","status"],["category","Categoria"],["competence","Competência"],["simulate_payment","Simular","bool"]],
   accounts:[["name","Conta / local"],["balance","Saldo","money"]],
   debts:[["description","Descrição"],["status","Situação","status"],["total_value","Original","money"],["total_installments","Parcelas"],["paid_installments","Pagas"],["installment_value","Parcela","money"],["open_value","Em aberto","money"]]
@@ -401,6 +401,7 @@ function table(headings,rows,actions=false,kind=""){
       me?.confirmed_record_edit?'<button type="button" class="mini-btn" data-action="edit" data-kind="movements" data-id="'+esc(actions[i].id)+'" aria-label="Editar pagamento confirmado">'+interfaceIcon("edit")+'<span>Editar</span></button>':'')+(me?.family_enabled&&me?.family_role==="principal"?'<button type="button" class="mini-btn danger" data-family-action="undo-provision-payment" data-occurrence-id="'+esc(actions[i].occurrence_id)+'" data-provision-description="'+esc(actions[i].description||"Provisão")+'" aria-label="Desfazer pagamento e reabrir provisão">Desfazer pagamento</button>':'')+'</div>':'<div class="table-actions"><button class="mini-btn" data-action="edit" data-kind="'+kind+'" data-id="'+esc(actions[i])+'" aria-label="Editar registro">'+interfaceIcon("edit")+'<span>Editar</span></button><button class="mini-btn danger" data-action="delete" data-kind="'+kind+'" data-id="'+esc(actions[i])+'" aria-label="Excluir registro">'+interfaceIcon("trash")+'<span>Excluir</span></button></div>')+'</td>':'')+'</tr>').join("")+'</tbody></table></div>';
 }
 function formatCell(row,key,type){
+  if(type==="cost-split")return row.has_cost_split===true || Number(row.allocation_value)>0 ? "Sim" : "Não";
   const v=row[key];if(type==="money")return money(v);if(type==="date")return dateBR(v);if(type==="bool")return v?"Sim":"Não";if(type==="source")return v?"Provisão":"Manual";return String(v??"—");
 }
 function filteredRows(kind){

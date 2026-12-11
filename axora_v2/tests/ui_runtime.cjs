@@ -82,3 +82,16 @@ console.log("AXORA: iconografia comum e indicadores de sincronização validados
  assert.ok(!dashboardHtml.includes("123,45"),"Total anterior do principal vazou");
  assert.ok(!dashboardHtml.includes("999.999"),"Métrica global vazou");
  console.log("AXORA: total de contas para principal e secundário validado");
+
+for (const [row, expected] of [
+  [{allocation_value:0},"Não"],
+  [{allocation_value:"0.00",has_cost_split:true},"Sim"],
+  [{allocation_value:"23.50",has_cost_split:false},"Sim"],
+  [{allocation_value:null,has_cost_split:false},"Não"],
+]) {
+  ctx.rateioFixture=row;
+  assert.equal(vm.runInContext('formatCell(rateioFixture,"allocation_value","cost-split")',ctx),expected);
+}
+const rateioCell=vm.runInContext('moduleTable("movements",[{id:10,allocation_value:0,has_cost_split:true}])',ctx);
+assert.match(rateioCell, /data-label="Rateio" title="Sim">Sim<\/td>/);
+console.log("AXORA: Rateio em Registros mostra Sim ou Não");
