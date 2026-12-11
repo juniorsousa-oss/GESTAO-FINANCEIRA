@@ -54,7 +54,7 @@ def url(table):
     return os.environ["SUPABASE_URL"].rstrip("/") + "/rest/v1/" + table
 
 
-def call(method, table, *, params=None, data=None, prefer=None):
+def call(method, table, *, params=None, data=None, prefer=None, business_errors=()):
     if not configured():
         raise HTTPException(503, "A conexão privada com o banco não está configurada.")
     try:
@@ -67,6 +67,13 @@ def call(method, table, *, params=None, data=None, prefer=None):
             return []
         return response.json()
     except requests.HTTPError as exc:
+        if business_errors and exc.response is not None:
+            try:
+                problem = exc.response.json()
+                if problem.get("code") == "P0001" and problem.get("message") in business_errors:
+                    raise HTTPException(409, problem["message"]) from None
+            except (ValueError, AttributeError):
+                pass
         # Diagnóstico seguro: somente código de status, sem URL, resposta, chave ou dados.
         status = exc.response.status_code if exc.response is not None else "unknown"
         log.warning("Falha de resposta do Supabase: HTTP %s", status)

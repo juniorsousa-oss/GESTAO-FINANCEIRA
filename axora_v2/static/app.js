@@ -397,7 +397,8 @@ function displayTableCell(cell,heading){
 function table(headings,rows,actions=false,kind=""){
   if(!rows.length)return '<div class="empty-state"><b>Nenhum registro encontrado</b>Cadastre dados ou ajuste os filtros para continuar.</div>';
   return '<div class="table-wrap"><table class="data-table"><thead><tr>'+headings.map(h=>'<th scope="col">'+esc(h)+'</th>').join("")+(actions?'<th scope="col">Ações</th>':'')+'</tr></thead><tbody>'+
-    rows.map((cols,i)=>'<tr>'+cols.map((cell,j)=>'<td data-label="'+esc(headings[j])+'" title="'+esc(cell)+'">'+displayTableCell(cell,headings[j])+'</td>').join("")+(actions?'<td data-label="Ações">'+(typeof actions[i]==="object"&&actions[i].locked?'<div class="table-actions"><span class="status-badge" title="Registro originado de provisão quitada">Vinculado à provisão</span>'+(me?.family_enabled&&me?.family_role==="principal"?'<button type="button" class="mini-btn danger" data-family-action="undo-provision-payment" data-occurrence-id="'+esc(actions[i].occurrence_id)+'" data-provision-description="'+esc(actions[i].description||"Provisão")+'" aria-label="Desfazer pagamento e reabrir provisão">Desfazer pagamento</button>':'')+'</div>':'<div class="table-actions"><button class="mini-btn" data-action="edit" data-kind="'+kind+'" data-id="'+esc(actions[i])+'" aria-label="Editar registro">'+interfaceIcon("edit")+'<span>Editar</span></button><button class="mini-btn danger" data-action="delete" data-kind="'+kind+'" data-id="'+esc(actions[i])+'" aria-label="Excluir registro">'+interfaceIcon("trash")+'<span>Excluir</span></button></div>')+'</td>':'')+'</tr>').join("")+'</tbody></table></div>';
+    rows.map((cols,i)=>'<tr>'+cols.map((cell,j)=>'<td data-label="'+esc(headings[j])+'" title="'+esc(cell)+'">'+displayTableCell(cell,headings[j])+'</td>').join("")+(actions?'<td data-label="Ações">'+(typeof actions[i]==="object"&&actions[i].locked?'<div class="table-actions"><span class="status-badge" title="Registro originado de provisão quitada">Vinculado à provisão</span>'+(
+      me?.confirmed_record_edit?'<button type="button" class="mini-btn" data-action="edit" data-kind="movements" data-id="'+esc(actions[i].id)+'" aria-label="Editar pagamento confirmado">'+interfaceIcon("edit")+'<span>Editar</span></button>':'')+(me?.family_enabled&&me?.family_role==="principal"?'<button type="button" class="mini-btn danger" data-family-action="undo-provision-payment" data-occurrence-id="'+esc(actions[i].occurrence_id)+'" data-provision-description="'+esc(actions[i].description||"Provisão")+'" aria-label="Desfazer pagamento e reabrir provisão">Desfazer pagamento</button>':'')+'</div>':'<div class="table-actions"><button class="mini-btn" data-action="edit" data-kind="'+kind+'" data-id="'+esc(actions[i])+'" aria-label="Editar registro">'+interfaceIcon("edit")+'<span>Editar</span></button><button class="mini-btn danger" data-action="delete" data-kind="'+kind+'" data-id="'+esc(actions[i])+'" aria-label="Excluir registro">'+interfaceIcon("trash")+'<span>Excluir</span></button></div>')+'</td>':'')+'</tr>').join("")+'</tbody></table></div>';
 }
 function formatCell(row,key,type){
   const v=row[key];if(type==="money")return money(v);if(type==="date")return dateBR(v);if(type==="bool")return v?"Sim":"Não";if(type==="source")return v?"Provisão":"Manual";return String(v??"—");
@@ -446,18 +447,100 @@ function moduleTable(kind,rows){
 }
 function updateFiltered(){if(!meta[page])return;let rows=filteredRows(page);$("#module-stats").innerHTML=moduleStats(page,rows);$("#table-body").innerHTML=moduleTable(page,rows)}
 function defaultValue(kind,key){if(key==="competence")return comp();if(key==="due_date"||key==="movement_date")return today();if(key==="classification")return "SAÍDA";if(key==="type")return "Saída";if(key==="status")return kind==="forecasts"?"Não pago":"NÃO RENEGOCIADO";if(key==="fixed_variable")return "FIXO";if(key==="category"&&kind==="movements")return "CONTAS FIXAS";return ""}
+const confirmedFields = [
+  ["description","Descrição","text",true],["category","Categoria","text",true],
+  ["movement_date","Data do pagamento","date",true],["value","Valor pago (R$)","number",true]
+];
+let confirmedDetails=null;
+function confirmedNumberRows(rows,kind,values){
+  return rows.map(row=>'<label class="field"><span>'+esc(row.name)+'</span>'+
+    '<input type="number" step="0.01" min="0" inputmode="decimal" data-confirmed-'+kind+
+    '="'+Number(row.id)+'" data-confirmed-payer="'+Number(row.payer_profile_id||0)+
+    '" value="'+esc(values[String(row.id)]??"")+'" aria-label="'+
+    esc((kind==="cost"?"Rateio":kind==="pay"?"Pago por":"Débito em")+" "+row.name)+'"></label>').join("");
+}
+async function loadConfirmedDetails(form,panel){
+  if(!panel.open || panel.dataset.loaded)return;
+  const id=form.dataset.id;
+  panel.dataset.loaded="loading";
+  const container=panel.querySelector("[data-confirmed-details]");
+  container.textContent="Carregando informações da quitação…";
+  try{
+    const context=await api("/api/family/movements/"+encodeURIComponent(id)+"/confirmed");
+    if(form.dataset.id!==id||!panel.isConnected)return;
+    confirmedDetails=context.details;
+    container.innerHTML='<label class="field">Visibilidade<select name="confirmed_label">'+
+      '<option value="">Manter '+esc(({privado:"privado",casal:"casal",familia:"família",selecionados:"acessos selecionados"})[context.details.label]||"como está")+
+      '</option><option value="privado">Privado</option><option value="casal">Casal</option>'+
+      '<option value="familia">Família</option></select></label>'+
+      '<label><input type="checkbox" name="confirmed_change_allocation"> Corrigir rateio, pagadores ou conta de origem</label>'+
+      '<div data-confirmed-allocation hidden>'+
+      '<fieldset><legend>Rateio da despesa (R$)</legend>'+confirmedNumberRows(context.people,"cost",context.details.costs)+'</fieldset>'+
+      '<label class="field">Impacto na carteira<select name="confirmed_balance_mode">'+
+      '<option value="none">Não alterar saldo</option><option value="wallet">Descontar das contas</option></select></label>'+
+      '<fieldset data-confirmed-manual><legend>Quem pagou (R$)</legend>'+confirmedNumberRows(context.people,"pay",context.details.payments)+'</fieldset>'+
+      '<fieldset data-confirmed-wallet><legend>Contas de origem (R$)</legend>'+
+      (confirmedNumberRows(context.accounts,"account",context.details.sources)||'<p>Não há contas manuais disponíveis.</p>')+'</fieldset>'+
+      '<p class="panel-copy">Os valores de cada grupo devem somar o total pago. Deixe em branco as pessoas e contas não utilizadas.</p></div>';
+    form.elements.confirmed_balance_mode.value=context.details.balance_mode;
+    const apply=()=>{
+      container.querySelector("[data-confirmed-allocation]").hidden=!form.elements.confirmed_change_allocation.checked;
+      const wallet=form.elements.confirmed_balance_mode.value==="wallet";
+      container.querySelector("[data-confirmed-wallet]").hidden=!wallet;
+      container.querySelector("[data-confirmed-manual]").hidden=wallet;
+    };
+    container.addEventListener("change",apply);
+    apply();
+    panel.dataset.loaded="ready";
+  }catch(err){
+    if(panel.isConnected)container.textContent=err.message||"Não foi possível carregar a quitação.";
+    panel.dataset.loaded="";
+  }
+}
+function confirmedPlan(form){
+  if(!confirmedDetails)return null;
+  const label=form.elements.confirmed_label?.value;
+  const allocation=form.elements.confirmed_change_allocation?.checked;
+  if(!label&&!allocation)return null;
+  const result={expected:confirmedDetails};
+  if(label)result.label=label;
+  if(!allocation)return result;
+  const values=kind=>[...form.querySelectorAll("[data-confirmed-"+kind+"]")]
+    .filter(input=>Number(input.value)>0)
+    .map(input=>({profile_id:Number(input.getAttribute("data-confirmed-"+kind)),amount:input.value}));
+  result.costs=values("cost");
+  if(form.elements.confirmed_balance_mode.value==="wallet"){
+    result.sources=[...form.querySelectorAll("[data-confirmed-account]")].filter(input=>Number(input.value)>0)
+      .map(input=>({account_id:Number(input.dataset.confirmedAccount),
+                   profile_id:Number(input.dataset.confirmedPayer),amount:input.value}));
+    const totals=new Map();
+    for(const source of result.sources){
+      totals.set(source.profile_id,(totals.get(source.profile_id)||0)+Math.round(Number(source.amount)*100));
+    }
+    result.payments=[...totals].map(([profile_id,cents])=>({profile_id,amount:(cents/100).toFixed(2)}));
+  }else result.payments=values("pay");
+  return result;
+}
 function editor(kind,id){
   let r=id?snapshot[kind].find(row=>Number(row.id)===Number(id)):null;
-  $("#editor-title").textContent=(r?"Editar ":"Adicionar ")+labels[kind].toLowerCase();
+  const confirmed=kind==="movements"&&r?.provision_occurrence_id&&me?.confirmed_record_edit;
+  $("#editor-title").textContent=confirmed?"Editar pagamento":(r?"Editar ":"Adicionar ")+labels[kind].toLowerCase();
   const form=$("#editor-form");form.dataset.kind=kind;form.dataset.id=id||"";
-  $("#editor-fields").innerHTML=meta[kind].map(([key,title,type,required])=>{
+  form.dataset.confirmed=confirmed?String(r.provision_occurrence_id):"";
+  confirmedDetails=null;
+  form.dataset.expected=confirmed?JSON.stringify(Object.fromEntries(confirmedFields.map(([key])=>[key,r[key]??null]))):"";
+  $("#editor-fields").innerHTML=(confirmed?'<p class="panel-copy full">O pagamento continua confirmado. Se houve débito na carteira, só a diferença será ajustada.</p>':"")+
+    (confirmed?confirmedFields:meta[kind]).map(([key,title,type,required])=>{
     const current=r?r[key]:defaultValue(kind,key);
     if(type==="checkbox")return '<div class="field checkbox full"><input id="fld-'+key+'" name="'+key+'" type="checkbox" '+(current?"checked":"")+'><label for="fld-'+key+'">'+esc(title)+'</label></div>';
     let entry;
     if(type.startsWith("select:"))entry='<select id="fld-'+key+'" name="'+key+'">'+type.slice(7).split("|").map(s=>'<option value="'+esc(s)+'" '+(s===String(current)?"selected":"")+'>'+esc(s)+'</option>').join("")+'</select>';
     else entry='<input id="fld-'+key+'" name="'+key+'" type="'+(type==="integer"?"number":type==="number"?"number":type==="date"?"date":"text")+'" '+(type==="number"?'step="0.01"':type==="integer"?'step="1" min="0"':"")+' '+(required?"required":"")+' value="'+esc(current??"")+'" />';
     return '<div class="field"><label for="fld-'+key+'">'+esc(title)+'</label>'+entry+'</div>';
-  }).join("");
+  }).join("")+(confirmed?'<details class="field full" id="confirmed-payment-details"><summary>Rateio, pagadores, contas e visibilidade</summary>'+
+          '<div class="stack" data-confirmed-details></div></details>':"");
+  const details=form.querySelector("#confirmed-payment-details");
+  if(details)details.addEventListener("toggle",()=>loadConfirmedDetails(form,details));
   const incomeAllocator=form.querySelector('[name="allocation_value"]')?.closest(".field");
   if(incomeAllocator&&kind==="movements"){
     incomeAllocator.hidden=form.elements.classification.value==="ENTRADA";
@@ -467,6 +550,24 @@ function editor(kind,id){
 }
 async function saveEditor(e){
   e.preventDefault();const form=e.currentTarget,kind=form.dataset.kind,id=form.dataset.id;
+  if(form.dataset.confirmed){
+    const submit=form.querySelector('button[type="submit"]');
+    if(submit.disabled)return;
+    const data=Object.fromEntries(confirmedFields.map(([key])=>[key,form.elements.namedItem(key).value]));
+    data.occurrence_id=Number(form.dataset.confirmed);
+    data.expected=JSON.parse(form.dataset.expected);
+    const plan=confirmedPlan(form);
+    if(plan)data.plan=plan;
+    submit.disabled=true;
+    try{
+      await api("/api/family/movements/"+encodeURIComponent(id)+"/confirmed",{method:"PATCH",body:JSON.stringify(data)});
+      $("#editor-dialog").close();
+      await refresh();
+      showToast("Pagamento atualizado. A quitação foi mantida.");
+    }catch(err){showToast(err.message,true)}
+    finally{submit.disabled=false}
+    return;
+  }
   const data={};for(const [key,label,type] of meta[kind]){const element=form.elements.namedItem(key);data[key]=type==="checkbox"?element.checked:type==="number"||type==="integer"?Number(element.value||0):element.value}
   if(kind==="movements"&&data.classification==="ENTRADA")data.allocation_value=0;
   try{await api("/api/rows/"+kind+(id?"/"+id:""),{method:id?"PATCH":"POST",body:JSON.stringify(data)});$("#editor-dialog").close();await refresh();showToast("Registro salvo com sucesso.")}catch(err){showToast(err.message,true)}
