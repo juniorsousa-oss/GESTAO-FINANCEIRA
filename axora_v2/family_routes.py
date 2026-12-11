@@ -359,6 +359,115 @@ def install(app, auth, authorized):
             "p_amount": str(payload["amount"]), "p_label": payload["label"],
             "p_costs": costs, "p_payments": payments, **(wallet or {})})
 
+    @app.get("/api/family/movements/{movement_id}/confirmed")
+    def confirmed_payment_details(movement_id: int, user=Depends(auth)):
+        ctx = family_service.require_principal(user)
+        if db.selected_schema() != "axora_beta" or movement_id < 1:
+            raise HTTPException(404, "Pagamento confirmado não localizado.")
+        wid = ctx["workspace_id"]
+        rows = family_service.table("finance_movements", wid,
+            filters={"id": f"eq.{movement_id}", "provision_occurrence_id": "not.is.null"},
+            fields="id,provision_occurrence_id", limit=1)
+        if not rows:
+            raise HTTPException(404, "Pagamento confirmado não localizado.")
+        details = db.call("POST", "rpc/axora_paid_record_details",
+                          data={"p_workspace_id": wid, "p_movement_id": movement_id})
+        profiles, allowed = _profile_set(ctx)
+        holders = family_service.all_rows("finance_bank_holders", wid, fields="id,family_profile_id")
+        by_holder = {row["id"]: row["family_profile_id"] for row in holders}
+        accounts = family_service.all_rows("finance_bank_accounts", wid,
+            fields="id,holder_id,bank_name,nickname",
+            filters={"connection_status": "eq.manual", "pluggy_account_id": "is.null",
+                     "pluggy_item_id": "is.null", "manual_balance": "not.is.null"})
+        return {
+            "details": details,
+            "people": [{"id": row["id"], "name": row["display_name"]}
+                       for row in profiles if int(row["id"]) in allowed],
+            "accounts": [{"id": row["id"], "name": row["nickname"] or row["bank_name"],
+                          "payer_profile_id": by_holder[row["holder_id"]]}
+                         for row in accounts if by_holder.get(row["holder_id"]) in allowed],
+        }
+
+    @app.patch("/api/family/movements/{movement_id}/confirmed")
+    def edit_confirmed_payment(movement_id: int, payload: dict, user=Depends(authorized)):
+        ctx = family_service.require_principal(user)
+        if db.selected_schema() != "axora_beta":
+            raise HTTPException(404, "Edição de pagamento indisponível neste ambiente.")
+        fields = {"description", "category", "movement_date", "value"}
+        if movement_id <= 0 or set(payload) - {"plan"} != fields | {"occurrence_id", "expected"} or (
+            type(payload.get("occurrence_id")) is not int or payload["occurrence_id"] <= 0
+        ):
+            raise HTTPException(422, "Campos inválidos para a edição.")
+        expected = payload["expected"]
+        if not isinstance(expected, dict) or set(expected) != fields:
+            raise HTTPException(422, "Atualize a tela antes de editar.")
+        for key in ("description", "category"):
+            value = payload[key]
+            old = expected[key]
+            if not isinstance(value, str) or not 1 <= len(value.strip()) <= 240 or (
+                old is not None and (not isinstance(old, str) or len(old) > 240)
+            ):
+                raise HTTPException(422, "Informe descrição e categoria válidas.")
+        try:
+            when = date.fromisoformat(str(payload["movement_date"]))
+            prior = date.fromisoformat(str(expected["movement_date"]))
+            if not 1900 <= when.year <= 2200:
+                raise ValueError
+        except (ValueError, TypeError):
+            raise HTTPException(422, "Data de pagamento inválida.") from None
+        family_policy.amount_cents(payload["value"])
+        family_policy.amount_cents(expected["value"])
+        plan = payload.get("plan")
+        if plan is not None:
+            if not isinstance(plan, dict) or "expected" not in plan or set(plan) - {
+                "expected", "label", "costs", "payments", "sources"
+            } or not isinstance(plan["expected"], dict) or set(plan["expected"]) != {
+                "label", "costs", "payments", "balance_mode", "sources"
+            }:
+                raise HTTPException(422, "Informações da quitação inválidas.")
+            if "label" in plan and plan["label"] not in ("privado", "casal", "familia"):
+                raise HTTPException(422, "Visibilidade inválida.")
+            if set(plan) & {"costs", "payments", "sources"}:
+                costs, payments = plan.get("costs"), plan.get("payments")
+                if not isinstance(costs, list) or not isinstance(payments, list):
+                    raise HTTPException(422, "Informe o rateio e quem pagou.")
+                _, allowed = _profile_set(ctx)
+                # O editor usa valores absolutos, para preservar exatamente o rateio em centavos.
+                clean_costs = family_policy.validate_payment_sources(payload["value"], costs,
+                    allowed_profile_ids=allowed)
+                clean_payments = family_policy.validate_payment_sources(payload["value"], payments,
+                    allowed_profile_ids=allowed)
+                plan = {**plan, "costs": clean_costs, "payments": clean_payments}
+                if "sources" in plan:
+                    plan["sources"] = family_policy.validate_wallet_sources(
+                        payload["value"], clean_payments, plan["sources"])
+            elif set(plan) != {"expected", "label"}:
+                raise HTTPException(422, "Nenhuma alteração da quitação informada.")
+        return db.call("POST", "rpc/axora_family_edit_paid_record", data={
+            "p_workspace_id": ctx["workspace_id"], "p_actor_id": ctx["user_id"],
+            "p_movement_id": movement_id, "p_occurrence_id": payload["occurrence_id"],
+            "p_expected": {**expected, "movement_date": prior.isoformat(), "value": str(expected["value"])},
+            "p_description": payload["description"].strip(), "p_category": payload["category"].strip(),
+            "p_date": when.isoformat(), "p_amount": str(payload["value"]),
+            **({"p_plan": plan} if plan is not None else {}),
+        }, business_errors=(
+            "Pagamento confirmado não localizado",
+            "Pagamento e registro não conferem; nenhuma alteração foi feita",
+            "O registro mudou em outra tela. Atualize antes de editar",
+            "As informações da quitação mudaram. Reabra a edição",
+            "Conta indisponível, titular incorreto ou saldo insuficiente",
+            "Desfaça a conciliação antes de alterar valor ou data",
+            "O valor desta parcela deve ser corrigido na dívida vinculada",
+            "Este lançamento tem um rateio legado ou crédito incompatível",
+            "Rateios e saldo de origem não conferem com o pagamento",
+            "As contas debitadas não conferem com os pagadores",
+            "Saldo insuficiente para corrigir o valor",
+            "Uma conta de origem não está disponível para correção",
+            "Valor insuficiente para manter a divisão entre as contas",
+            "Valor insuficiente para manter os pagadores originais",
+            "A referência da provisão variável foi alterada; revise antes de corrigir",
+        ))
+
     @app.get("/api/family/provisions/{occurrence_id}/reversal-preview")
     def preview_provision_payment_reversal(occurrence_id: int, user=Depends(auth)):
         """Titular visualiza o impacto antes de desfazer uma quitacao."""
