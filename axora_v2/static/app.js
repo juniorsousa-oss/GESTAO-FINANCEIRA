@@ -42,7 +42,7 @@ const subtitles = {dashboard:"Controle o seu presente. Planeje o seu próximo pa
 const meta = {
   movements: [
     ["description","Descrição","text",true],["value","Valor (R$)","number",true],
-    ["classification","Classificação","select:SAÍDA|ENTRADA",true],["category","Categoria","text"],
+    ["classification","Classificação","select:SAÍDA|ENTRADA",true],["category","Categoria","catalog-category"],
     ["competence","Competência (MM/AAAA)","text"],["movement_date","Data","date"],
     ["allocation_value","Valor do rateio","number"],["fixed_variable","Fixo / Variável","select:FIXO|VARIÁVEL"]
   ],
@@ -477,7 +477,7 @@ function moduleTable(kind,rows){
 function updateFiltered(){if(!meta[page])return;let rows=filteredRows(page);$("#module-stats").innerHTML=moduleStats(page,rows);$("#table-body").innerHTML=moduleTable(page,rows)}
 function defaultValue(kind,key){if(key==="competence")return comp();if(key==="due_date"||key==="movement_date")return today();if(key==="classification")return "SAÍDA";if(key==="type")return "Saída";if(key==="status")return kind==="forecasts"?"Não pago":"NÃO RENEGOCIADO";if(key==="fixed_variable")return "FIXO";if(key==="category"&&kind==="movements")return "CONTAS FIXAS";return ""}
 const confirmedFields = [
-  ["description","Descrição","text",true],["category","Categoria","text",true],
+  ["description","Descrição","text",true],["category","Categoria","catalog-category",true],
   ["movement_date","Data do pagamento","date",true],["value","Valor pago (R$)","number",true]
 ];
 let confirmedDetails=null;
@@ -563,11 +563,13 @@ function editor(kind,id){
     const current=r?r[key]:defaultValue(kind,key);
     if(type==="checkbox")return '<div class="field checkbox full"><input id="fld-'+key+'" name="'+key+'" type="checkbox" '+(current?"checked":"")+'><label for="fld-'+key+'">'+esc(title)+'</label></div>';
     let entry;
-    if(type.startsWith("select:"))entry='<select id="fld-'+key+'" name="'+key+'">'+type.slice(7).split("|").map(s=>'<option value="'+esc(s)+'" '+(s===String(current)?"selected":"")+'>'+esc(s)+'</option>').join("")+'</select>';
+    if(type==="catalog-category")entry='<select id="fld-'+key+'" name="'+key+'" '+(required?"required":"")+'></select>';
+    else if(type.startsWith("select:"))entry='<select id="fld-'+key+'" name="'+key+'">'+type.slice(7).split("|").map(s=>'<option value="'+esc(s)+'" '+(s===String(current)?"selected":"")+'>'+esc(s)+'</option>').join("")+'</select>';
     else entry='<input id="fld-'+key+'" name="'+key+'" type="'+(type==="integer"?"number":type==="number"?"number":type==="date"?"date":"text")+'" '+(type==="number"?'step="0.01"':type==="integer"?'step="1" min="0"':"")+' '+(required?"required":"")+' value="'+esc(current??"")+'" />';
     return '<div class="field"><label for="fld-'+key+'">'+esc(title)+'</label>'+entry+'</div>';
   }).join("")+(confirmed?'<details class="field full" id="confirmed-payment-details"><summary>Rateio, pagadores, contas e visibilidade</summary>'+
           '<div class="stack" data-confirmed-details></div></details>':"");
+  if(kind==="movements")loadMovementCategories(form.elements.namedItem("category"),r?.category||"");
   const details=form.querySelector("#confirmed-payment-details");
   if(details)details.addEventListener("toggle",()=>loadConfirmedDetails(form,details));
   const incomeAllocator=form.querySelector('[name="allocation_value"]')?.closest(".field");

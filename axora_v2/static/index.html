@@ -430,7 +430,7 @@
         <div class="field"><label for="family-entry-classification">Tipo</label><select id="family-entry-classification" name="classification"><option value="SAÍDA">Saída / despesa</option><option value="ENTRADA">Entrada / receita</option></select></div>
         <div class="field full"><label for="family-entry-description">Descrição</label><input id="family-entry-description" name="description" required maxlength="240"></div>
         <div class="field"><label for="family-entry-value">Valor total (R$)</label><input id="family-entry-value" name="value" type="number" min=".01" step=".01" required></div>
-        <div class="field"><label for="family-entry-category">Categoria</label><input id="family-entry-category" name="category" maxlength="120" placeholder="Ex.: mercado, escola"></div>
+        <div class="field"><label for="family-entry-category">Categoria</label><select id="family-entry-category" name="category"><option value="">Sem categoria</option></select></div>
         <div class="field full"><label for="family-entry-visibility">Quem pode visualizar?</label><select id="family-entry-visibility" name="label"><option value="privado">Privado</option><option value="casal">Casal</option><option value="familia">Família</option></select></div>
       </div>
       <div class="field full family-income-recipient" id="family-income-recipient-wrap" hidden>
@@ -659,15 +659,15 @@
   </dialog>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
   <script src="/assets/action-menus.js?v=global-overlays-r1" defer></script>
-  <script src="/assets/app.js?v=registros-visibilidade-20261211-r1" defer></script>
+  <script src="/assets/app.js?v=registros-visibilidade-categorias-20261211-r1" defer></script>
   <script src="/assets/debts.js?v=debt-portfolio-r1" defer></script>
   <script src="/assets/provisions.js?v=mobile-audit-r1" defer></script>
-  <script src="/assets/catalogs.js?v=split-modes-r1" defer></script>
+  <script src="/assets/catalogs.js?v=split-modes-r1-movement-categories" defer></script>
   <script src="/assets/auto-sync.js?v=axora-complete-obligations-r1" defer></script>
   <script src="/assets/banking.js?v=mobile-audit-r1" defer></script>
   <script src="/assets/banking-advanced.js?v=bank-v4-advanced" defer></script>
   <script src="/assets/brand-kit.js?v=brand-icon-flash-r1" defer></script>
-  <script src="/assets/family.js?v=manual-delete-20261123-r1" defer></script>
+  <script src="/assets/family.js?v=manual-delete-20261123-r1-movement-categories" defer></script>
   <script src="/assets/ios-pwa-stability.js?v=20261118-pix-date-r1" defer></script>
 </body>
 </html>

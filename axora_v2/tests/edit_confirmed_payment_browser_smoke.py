@@ -24,7 +24,13 @@ with sync_playwright() as playwright:
             competence:'11/2026',fixed_variable:'FIXO',allocation_value:0,visibility_label:'casal'}]};
           document.querySelector('#page-content').innerHTML=moduleTable('movements',snapshot.movements);
           window.__saved=[];
+          financeCatalogItems=null;
           api=async(path,opts)=>{
+            if(path==="/api/catalogs")return {items:[
+              {kind:'category',name:'Moradia',active:true},
+              {kind:'category',name:'Educação',active:false},
+              {kind:'category',name:'Outra inativa',active:false},
+              {kind:'responsible',name:'Pessoa A',active:true}]};
             if(!opts)return {details:{label:'privado',balance_mode:'wallet',costs:{1:91.05},
               payments:{1:91.05},sources:{11:91.05}},people:[{id:1,name:'Pessoa A'},{id:2,name:'Pessoa B'}],
               accounts:[{id:11,name:'Conta A',payer_profile_id:1},{id:12,name:'Conta B',payer_profile_id:2}]};
@@ -59,12 +65,18 @@ with sync_playwright() as playwright:
         dialog.wait_for(state="visible")
         assert "O pagamento continua confirmado" in dialog.inner_text()
         assert tab.locator("#fld-value").input_value() == "91.05"
+        category = dialog.locator("select#fld-category")
+        category.locator('option[value="Moradia"]').wait_for(state="attached")
+        assert category.input_value() == "Educação"
+        assert category.locator('option[value="Outra inativa"]').count() == 0
+        assert category.locator('option[value="Pessoa A"]').count() == 0
+        category.select_option("Moradia")
         tab.locator("#fld-value").fill("98.40")
         dialog.get_by_role("button", name="Salvar registro").click()
         dialog.wait_for(state="hidden")
         assert tab.evaluate("window.__saved") == [{
             "path": "/api/family/movements/901/confirmed", "method": "PATCH",
-            "body": {"description": "Exemplo", "category": "Educação", "value": "98.40",
+            "body": {"description": "Exemplo", "category": "Moradia", "value": "98.40",
                      "movement_date": "2026-11-20", "occurrence_id": 409,
                      "expected": {"description": "Exemplo", "category": "Educação", "value": 91.05,
                                   "movement_date": "2026-11-20"}}}]
