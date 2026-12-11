@@ -460,6 +460,11 @@ button,input,textarea,select{letter-spacing:normal}
   font-weight:650;
   white-space:nowrap;
 }
+/* Etiquetas de visibilidade são somente informativas; as permissões vêm do servidor. */
+.movements-table .movement-visibility[data-visibility-label="Oculta"]{background:#EEF2F6;color:#43566D}
+.movements-table .movement-visibility[data-visibility-label="Casal"]{background:#E7F6F2;color:#136359}
+.movements-table .movement-visibility[data-visibility-label="Geral"]{background:#E8F1FC;color:#254D85}
+.movements-table .movement-visibility[data-visibility-label="Selecionados"]{background:#F1EBFA;color:#614881}
 .mini-btn:hover{color:#088C92;border-color:#BDE2DD;background:#F0FAF8}
 .mini-btn.danger{color:#BA5366;border-color:#F2DDE2;background:#FFFDFE}
 .mini-btn.danger:hover{background:#FFF1F3}

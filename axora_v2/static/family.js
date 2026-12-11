@@ -363,7 +363,7 @@ const AxoraFamily = (() => {
     form.elements.entry_date.value=new Date().toLocaleDateString("en-CA");
     form.elements.description.value=config.description||"";
     form.elements.value.value=config.value==null?"":String(Number(config.value).toFixed(2));
-    form.elements.category.value=config.category||"";
+    loadMovementCategories(form.elements.category,config.category||"");
     form.elements.label.value=config.label==="casal"||config.label==="familia"?config.label:"privado";
     form.elements.classification.disabled=Boolean(config.occurrence_id);
     form.elements.description.readOnly=Boolean(config.occurrence_id);

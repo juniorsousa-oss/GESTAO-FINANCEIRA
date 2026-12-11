@@ -51,6 +51,28 @@ function financialCatalogPanel(){
     '<div class="catalog-export-area"><p class="panel-copy">Baixe a relação com nomes padronizados, situação e instruções. O CSV abre no Excel e pode ser compartilhado como referência com a equipe.</p>'+
     '<button class="btn ghost" type="button" data-action="catalog-export">'+interfaceIcon("download")+' Exportar listas (CSV)</button></div></div>';
 }
+// A edição pode manter a categoria já gravada, mas não reintroduz opções
+// inativas/antigas em lançamentos novos nem permite digitação livre.
+function hydrateMovementCategories(select,current=""){
+  if(!select)return;
+  const names=(financeCatalogItems||[]).filter(item=>item.kind==="category"&&item.active)
+    .map(item=>String(item.name||"").trim()).filter(Boolean);
+  const active=[...new Map(names.map(name=>[name.toLocaleLowerCase("pt-BR"),name])).values()]
+    .sort((a,b)=>a.localeCompare(b,"pt-BR"));
+  select.replaceChildren(new Option(select.required?"Selecione uma categoria":"Sem categoria",""));
+  for(const name of active)select.add(new Option(name,name));
+  if(current&&!active.includes(current))select.add(new Option(current+" (atual)",current));
+  select.value=current;
+}
+function loadMovementCategories(select,current=""){
+  hydrateMovementCategories(select,current);
+  if(financeCatalogItems!==null)return;
+  loadFinanceCatalogs().then(()=>{
+    if(select?.isConnected&&select.value===current)hydrateMovementCategories(select,current);
+  }).catch(err=>{
+    if(select?.isConnected)showToast("Não foi possível carregar as categorias. "+err.message,true);
+  });
+}
 function hydrateProvisionCatalogs(selector="#provision-form"){
   const form=document.querySelector(selector);
   if(!form||!Array.isArray(financeCatalogItems))return;

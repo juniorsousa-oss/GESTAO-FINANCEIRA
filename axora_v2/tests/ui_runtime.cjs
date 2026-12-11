@@ -95,3 +95,20 @@ for (const [row, expected] of [
 const rateioCell=vm.runInContext('moduleTable("movements",[{id:10,allocation_value:0,has_cost_split:true}])',ctx);
 assert.match(rateioCell, /data-label="Rateio" title="Sim">Sim<\/td>/);
 console.log("AXORA: Rateio em Registros mostra Sim ou Não");
+
+const visibilityCases=[["privado","Oculta"],["casal","Casal"],["familia","Geral"],
+  ["selecionados","Selecionados"],[null,"Oculta"],["__proto__","Oculta"]];
+for(const [key,label] of visibilityCases){
+  ctx.visibilityFixture={id:902,description:"Exemplo",visibility_label:key};
+  const restricted=vm.runInContext('moduleTable("movements",[visibilityFixture])',ctx);
+  assert.match(restricted,new RegExp('data-visibility-label="'+label+'">'+label+'</span>'));
+  assert.doesNotMatch(restricted,/data-family-action="set-visibility"/);
+}
+const primaryVisibility=vm.runInContext(`me={family_enabled:true,family_role:"principal"};
+  const visibilityRows=[{id:902,visibility_label:"familia"},{id:903,visibility_label:"casal"}];
+  moduleTable("movements",visibilityRows);`,ctx);
+assert.match(primaryVisibility,/data-family-action="set-visibility" data-resource="registro" data-id="902" data-label="familia"/);
+assert.doesNotMatch(primaryVisibility,/family-labels-list/);
+assert.equal(vm.runInContext(`snapshot.movements=visibilityRows; filters={visibility:"casal"};
+  filteredRows("movements").map(x=>x.id).join(",");`,ctx),"903");
+console.log("AXORA: visibilidade por linha, filtro e permissão de edição validados");
